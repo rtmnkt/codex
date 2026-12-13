@@ -9,6 +9,7 @@ mod sandbox_mode_cli_arg;
 mod shared_options;
 
 pub use approval_mode_cli_arg::ApprovalModeCliArg;
+pub use cloud_options::CloudLaunchSettings;
 pub use cloud_options::CloudOptions;
 pub use codex_protocol::config_types::ProfileV2Name;
 pub use config_override::CliConfigOverrides;

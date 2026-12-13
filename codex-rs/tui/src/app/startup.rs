@@ -483,6 +483,9 @@ impl App {
             &loader_overrides,
             &config.config_layer_stack,
         );
+        if app_server_target == AppServerTarget::Cloud && fresh_start {
+            launch_choices.cloud_launch = backend_preference_context.cloud_launch.clone();
+        }
         if app_server_target == AppServerTarget::Cloud
             && fresh_start
             && backend_preference_context.cli_cloud_environment.is_none()

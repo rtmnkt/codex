@@ -756,39 +756,15 @@ pub async fn run_main(cli: Cli, arg0_paths: Arg0DispatchPaths) -> anyhow::Result
             None
         };
         // Never forward implicit local permissions or reasoning defaults to Cloud.
-        let permissions = sandbox_mode_cli_arg.map(|mode| {
-            use codex_protocol::models::{
-                BUILT_IN_PERMISSION_PROFILE_DANGER_FULL_ACCESS,
-                BUILT_IN_PERMISSION_PROFILE_READ_ONLY, BUILT_IN_PERMISSION_PROFILE_WORKSPACE,
-            };
-            match SandboxMode::from(mode) {
-                SandboxMode::ReadOnly => BUILT_IN_PERMISSION_PROFILE_READ_ONLY,
-                SandboxMode::WorkspaceWrite => BUILT_IN_PERMISSION_PROFILE_WORKSPACE,
-                SandboxMode::DangerFullAccess => BUILT_IN_PERMISSION_PROFILE_DANGER_FULL_ACCESS,
-            }
-            .to_owned()
-        });
-        let effort = cli_kv_overrides
-            .iter()
-            .rev()
-            .find(|(key, _)| key == "model_reasoning_effort")
-            .map(|(_, value)| -> anyhow::Result<_> {
-                let level = value
-                    .as_str()
-                    .filter(|s| !s.trim().is_empty())
-                    .ok_or_else(|| {
-                        anyhow::anyhow!("model_reasoning_effort must be a nonempty string")
-                    })?;
-                Ok(std::collections::HashMap::from([(
-                    "model_reasoning_effort".to_owned(),
-                    Value::String(level.to_owned()),
-                )]))
-            })
-            .transpose()?;
+        let settings =
+            codex_utils_cli::CloudLaunchSettings::from_cli(sandbox_mode_cli_arg, &cli_kv_overrides)
+                .map_err(anyhow::Error::msg)?;
         let params = ThreadStartParams {
             model,
-            permissions,
-            config: effort,
+            permissions: settings.permissions,
+            config: settings.effort.map(|level| {
+                HashMap::from([("model_reasoning_effort".to_owned(), Value::String(level))])
+            }),
             ..Default::default()
         };
         return remote::run_cloud(

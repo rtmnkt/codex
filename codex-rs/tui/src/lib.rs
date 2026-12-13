@@ -1257,6 +1257,12 @@ async fn run_ratatui_app(
         ),
     );
     backend_preference_context.cli_cloud_environment = cli.cloud.environment.clone();
+    if cli.cloud.enabled {
+        backend_preference_context.cloud_launch = Some(
+            codex_utils_cli::CloudLaunchSettings::from_cli(cli.sandbox_mode, &cli_kv_overrides)
+                .map_err(std::io::Error::other)?,
+        );
+    }
     let backend_id = crate::backend_id::BackendId::new();
     let uses_remote_workspace = app_server_target.uses_remote_workspace();
     let workload_identity_selected = is_workload_identity_selected();

@@ -97,7 +97,7 @@ pub(super) async fn run(cli: Cli, endpoint: RemoteAppServerEndpoint) -> anyhow::
 
 pub(super) fn validate_cloud(cli: &Cli) -> anyhow::Result<()> {
     cli.cloud
-        .validate_exec(
+        .validate_start(
             &cli.shared,
             &cli.config_overrides,
             matches!(cli.command, Some(ExecCommand::Resume(_))),

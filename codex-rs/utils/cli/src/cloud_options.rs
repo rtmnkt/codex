@@ -15,6 +15,52 @@ pub struct CloudOptions {
     pub environment: Option<String>,
 }
 
+/// Only explicit invocation settings belong in a Cloud thread/start request.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CloudLaunchSettings {
+    pub permissions: Option<String>,
+    pub effort: Option<String>,
+}
+
+impl CloudLaunchSettings {
+    pub fn from_cli(
+        mode: Option<crate::SandboxModeCliArg>,
+        overrides: &[(String, toml::Value)],
+    ) -> Result<Self, String> {
+        use crate::SandboxModeCliArg;
+        use codex_protocol::models::BUILT_IN_PERMISSION_PROFILE_DANGER_FULL_ACCESS;
+        use codex_protocol::models::BUILT_IN_PERMISSION_PROFILE_READ_ONLY;
+        use codex_protocol::models::BUILT_IN_PERMISSION_PROFILE_WORKSPACE;
+
+        let permissions = mode.map(|mode| {
+            match mode {
+                SandboxModeCliArg::ReadOnly => BUILT_IN_PERMISSION_PROFILE_READ_ONLY,
+                SandboxModeCliArg::WorkspaceWrite => BUILT_IN_PERMISSION_PROFILE_WORKSPACE,
+                SandboxModeCliArg::DangerFullAccess => {
+                    BUILT_IN_PERMISSION_PROFILE_DANGER_FULL_ACCESS
+                }
+            }
+            .to_owned()
+        });
+        let effort = overrides
+            .iter()
+            .rev()
+            .find(|(key, _)| key == "model_reasoning_effort")
+            .map(|(_, value)| {
+                value
+                    .as_str()
+                    .filter(|s| !s.trim().is_empty())
+                    .map(str::to_owned)
+                    .ok_or_else(|| "model_reasoning_effort must be a nonempty string".to_owned())
+            })
+            .transpose()?;
+        Ok(Self {
+            permissions,
+            effort,
+        })
+    }
+}
+
 impl CloudOptions {
     pub fn inherit(&mut self, root: Self) {
         self.enabled |= root.enabled;
@@ -33,8 +79,8 @@ impl CloudOptions {
         self.validate_options(options, overrides, resuming, false)
     }
 
-    /// Only a new exec thread can send explicit Cloud launch settings.
-    pub fn validate_exec(
+    /// Only a new thread can send explicit Cloud launch settings.
+    pub fn validate_start(
         &self,
         options: &SharedCliOptions,
         overrides: &CliConfigOverrides,
@@ -113,7 +159,7 @@ mod tests {
     use crate::SandboxModeCliArg;
 
     #[test]
-    fn launch_settings_are_only_allowed_for_new_cloud_exec_threads() {
+    fn launch_settings_are_only_allowed_for_new_cloud_threads() {
         let cloud = CloudOptions {
             enabled: true,
             environment: None,
@@ -125,21 +171,30 @@ mod tests {
         let effort = CliConfigOverrides {
             raw_overrides: vec!["model_reasoning_effort=high".into()],
         };
-        assert!(cloud.validate_exec(&options, &effort, false).is_ok());
+        assert!(cloud.validate_start(&options, &effort, false).is_ok());
+        let settings =
+            CloudLaunchSettings::from_cli(options.sandbox_mode, &effort.parse_overrides().unwrap())
+                .unwrap();
+        assert_eq!(settings.permissions.as_deref(), Some(":workspace"));
+        assert_eq!(settings.effort.as_deref(), Some("high"));
+        assert_eq!(
+            CloudLaunchSettings::from_cli(None, &[]).unwrap(),
+            CloudLaunchSettings::default()
+        );
         assert!(
             cloud
-                .validate_exec(&options, &CliConfigOverrides::default(), true)
+                .validate_start(&options, &CliConfigOverrides::default(), true)
                 .is_err()
         );
         assert!(
             cloud
-                .validate_exec(&SharedCliOptions::default(), &effort, true)
+                .validate_start(&SharedCliOptions::default(), &effort, true)
                 .is_err()
         );
         assert!(cloud.validate(&options, &effort, false).is_err());
         let other = CliConfigOverrides {
             raw_overrides: vec!["sandbox_mode=read-only".into()],
         };
-        assert!(cloud.validate_exec(&options, &other, false).is_err());
+        assert!(cloud.validate_start(&options, &other, false).is_err());
     }
 }

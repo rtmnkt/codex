@@ -2662,6 +2662,15 @@ pub(crate) async fn start_thread_with_request_handle(
         &launch_choices.approval_policy,
     );
     apply_prewarm_reasoning_summary(&mut params, &config, &request_handle);
+    if thread_params_mode == ThreadParamsMode::Cloud
+        && let Some(settings) = launch_choices.cloud_launch.take()
+    {
+        params.permissions = settings.permissions;
+        params.config = settings.effort.map(|level| {
+            let value = serde_json::Value::String(level);
+            std::collections::HashMap::from([("model_reasoning_effort".to_owned(), value)])
+        });
+    }
     let additional_dirs = std::mem::take(&mut launch_choices.additional_dirs);
     if thread_params_mode.settings_owner() == ThreadSettingsOwner::Client {
         thread_tool_transport
@@ -4162,6 +4171,10 @@ mod tests {
             },
         );
         let _ = start.expect_err("recording response should stop startup");
+        launch_choices.cloud_launch = Some(codex_utils_cli::CloudLaunchSettings {
+            permissions: Some(":workspace".into()),
+            effort: Some("high".into()),
+        });
         launch_choices.cloud_environment = Some(
             codex_app_server_client::EnvironmentSelection::Saved("ws~asenvcfg_saved".into()),
         );
@@ -4200,10 +4213,13 @@ mod tests {
             },
         );
         let _ = selected_start.expect_err("recording response should stop startup");
-        assert_eq!(
-            selection,
-            ("ws~asenvcfg_saved".to_string(), sent_params.clone())
-        );
+        let mut expected = sent_params.clone();
+        expected.permissions = Some(":workspace".into());
+        expected.config = Some(std::collections::HashMap::from([(
+            "model_reasoning_effort".to_owned(),
+            serde_json::json!("high"),
+        )]));
+        assert_eq!(selection, ("ws~asenvcfg_saved".to_string(), expected));
         config.model = Some("local-config-model".to_string());
         assert_eq!(
             thread_start_params_from_config(

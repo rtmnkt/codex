@@ -30,13 +30,15 @@ pub(super) async fn run_main_inner(
     loader_overrides: LoaderOverrides,
     mut explicit_remote_endpoint: Option<RemoteAppServerEndpoint>,
 ) -> std::io::Result<AppExitInfo> {
-    cli.cloud
-        .validate(
-            &cli.shared,
-            &cli.config_overrides,
-            cli.resume_picker || cli.resume_last || cli.resume_session_id.is_some(),
-        )
-        .map_err(std::io::Error::other)?;
+    let resuming = cli.resume_picker || cli.resume_last || cli.resume_session_id.is_some();
+    if cli.fork_picker || cli.fork_last || cli.fork_session_id.is_some() || cli.agents_overview {
+        cli.cloud
+            .validate(&cli.shared, &cli.config_overrides, resuming)
+    } else {
+        cli.cloud
+            .validate_start(&cli.shared, &cli.config_overrides, resuming)
+    }
+    .map_err(std::io::Error::other)?;
     if cli.cloud.enabled
         && (cli.approval_policy.is_some()
             || cli.initial_approval_preset.is_some()

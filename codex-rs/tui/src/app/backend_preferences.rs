@@ -8,6 +8,7 @@ use super::*;
 #[derive(Clone)]
 pub(crate) struct BackendPreferenceContext {
     pub(crate) local_cwd: Option<PathBuf>,
+    pub(crate) cloud_launch: Option<codex_utils_cli::CloudLaunchSettings>,
     pub(crate) cli_cloud_environment: Option<String>,
     auth: codex_login::AuthConfig,
     project_root_markers: Vec<String>,
@@ -30,6 +31,7 @@ impl BackendPreferenceContext {
         Self {
             local_cwd,
             cli_cloud_environment: None,
+            cloud_launch: None,
             auth: config.auth_config(),
             project_root_markers,
             #[cfg(test)]
