@@ -162,6 +162,29 @@ impl Requests {
             Request::ThreadStart { mut params, .. } => {
                 let model = params.model.take();
                 let provider = params.model_provider.take();
+                let permissions = params.permissions.take();
+                if !matches!(
+                    permissions.as_deref(),
+                    None | Some(":read-only" | ":workspace" | ":danger-full-access")
+                ) {
+                    bail!("Cloud requires a built-in permission profile.");
+                }
+                let effort = match params.config.take() {
+                    None => None,
+                    Some(config) if config.len() == 1 => {
+                        let level = config
+                            .get("model_reasoning_effort")
+                            .and_then(Value::as_str)
+                            .filter(|s| !s.trim().is_empty())
+                            .ok_or_else(|| {
+                                eyre!(
+                                    "Cloud only accepts a nonempty model_reasoning_effort setting."
+                                )
+                            })?;
+                        Some(level.to_owned())
+                    }
+                    Some(_) => bail!("Unsupported Cloud thread configuration."),
+                };
                 let service_name = params.service_name.take_if(|name| name == "codex_cloud");
                 if params.ephemeral == Some(false) {
                     params.ephemeral = None;
@@ -173,8 +196,33 @@ impl Requests {
                 }
                 let settings = self
                     .client
-                    .prewarm_thread_with_service_name(model, provider, environment, service_name)
+                    .prewarm_with_options(
+                        model,
+                        provider,
+                        environment,
+                        service_name,
+                        permissions.clone(),
+                        effort.clone(),
+                    )
                     .await?;
+                // Do not submit a prompt if the server ignored an explicit launch setting.
+                if let Some(requested) = permissions.as_deref() {
+                    let applied = matches!(
+                        (requested, &settings.sandbox),
+                        (":workspace", cloud::SandboxPolicy::WorkspaceWrite { .. })
+                            | (":read-only", cloud::SandboxPolicy::ReadOnly { .. })
+                            | (
+                                ":danger-full-access",
+                                cloud::SandboxPolicy::DangerFullAccess
+                            )
+                    );
+                    if !applied {
+                        bail!("Cloud did not apply the requested sandbox mode.");
+                    }
+                }
+                if effort.is_some() && settings.reasoning_effort != effort {
+                    bail!("Cloud did not apply the requested reasoning effort.");
+                }
                 return attach_response(settings);
             }
             Request::ThreadResume { params, .. } => {

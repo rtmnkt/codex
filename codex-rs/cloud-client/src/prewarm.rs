@@ -70,6 +70,18 @@ impl Client {
         environment: Option<EnvironmentSelection>,
         service_name: Option<String>,
     ) -> Result<crate::ThreadActivation, Error> {
+        self.prewarm_with_options(model, model_provider, environment, service_name, None, None)
+            .await
+    }
+    pub async fn prewarm_with_options(
+        &self,
+        model: Option<String>,
+        model_provider: Option<String>,
+        environment: Option<EnvironmentSelection>,
+        service_name: Option<String>,
+        permissions: Option<String>,
+        effort: Option<String>,
+    ) -> Result<crate::ThreadActivation, Error> {
         let deferred_environment = environment.is_some().then_some(true);
         let managed = match environment {
             Some(EnvironmentSelection::Saved(id)) => wire::ManagedEnvironment {
@@ -100,6 +112,10 @@ impl Client {
         let response = self
             .raw_unary(
                 wire::PrewarmRequest {
+                    permissions,
+                    config: effort.map(|v| wire::ThreadConfig {
+                        model_reasoning_effort: Some(v),
+                    }),
                     model,
                     model_provider,
                     // Cloud discovery filters on the originator recorded at creation.
@@ -146,7 +162,16 @@ mod wire {
     use super::*;
 
     #[derive(Clone, Message)]
+    pub(super) struct ThreadConfig {
+        #[prost(string, optional, tag = "10")]
+        pub model_reasoning_effort: Option<String>,
+    }
+    #[derive(Clone, Message)]
     pub(super) struct PrewarmRequest {
+        #[prost(message, optional, tag = "5")]
+        pub config: Option<ThreadConfig>,
+        #[prost(string, optional, tag = "18")]
+        pub permissions: Option<String>,
         #[prost(message, optional, tag = "10")]
         pub environments: Option<EnvironmentList>,
         #[prost(string, optional, tag = "15")]

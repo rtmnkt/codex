@@ -82,12 +82,22 @@ pub(super) async fn run(cli: Cli, endpoint: RemoteAppServerEndpoint) -> anyhow::
         })
         .await?,
     );
-    run_turn(client, turn, model, effort, /*environment*/ None).await
+    run_turn(
+        client,
+        turn,
+        ThreadStartParams {
+            model,
+            ..Default::default()
+        },
+        effort,
+        /*environment*/ None,
+    )
+    .await
 }
 
 pub(super) fn validate_cloud(cli: &Cli) -> anyhow::Result<()> {
     cli.cloud
-        .validate(
+        .validate_exec(
             &cli.shared,
             &cli.config_overrides,
             matches!(cli.command, Some(ExecCommand::Resume(_))),
@@ -122,7 +132,7 @@ pub(super) fn validate_cloud(cli: &Cli) -> anyhow::Result<()> {
 pub(super) async fn run_cloud(
     turn: PreparedTurn,
     config: &Config,
-    model: Option<String>,
+    params: ThreadStartParams,
     saved_environment: Option<String>,
     loader_overrides: LoaderOverrides,
     strict_config: bool,
@@ -144,7 +154,7 @@ pub(super) async fn run_cloud(
         }
         None => None,
     };
-    run_turn(client, turn, model, /*effort*/ None, environment).await
+    run_turn(client, turn, params, /*effort*/ None, environment).await
 }
 
 pub(super) struct PreparedTurn {
@@ -231,7 +241,7 @@ pub(super) fn prepare(
 async fn run_turn(
     client: AppServerClient,
     turn: PreparedTurn,
-    model: Option<String>,
+    params: ThreadStartParams,
     effort: Option<codex_protocol::openai_models::ReasoningEffort>,
     environment: Option<EnvironmentSelection>,
 ) -> anyhow::Result<()> {
@@ -241,6 +251,7 @@ async fn run_turn(
         mut processor,
         bound_output,
     } = turn;
+    let model = params.model.clone();
     let is_cloud = matches!(client, AppServerClient::Cloud(_));
     let mut ids = RequestIdSequencer::new();
     let (thread, policy, reviewer) = if let Some(thread_id) = session_id {
@@ -261,10 +272,6 @@ async fn run_turn(
         )
     } else {
         let request_id = ids.next();
-        let params = ThreadStartParams {
-            model: model.clone(),
-            ..Default::default()
-        };
         let started: ThreadStartResponse = match environment {
             Some(environment) => {
                 client
