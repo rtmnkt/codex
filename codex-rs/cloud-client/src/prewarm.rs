@@ -58,6 +58,7 @@ impl Client {
             model_provider,
             environment,
             /*service_name*/ None,
+            /*effort*/ None,
         )
         .await
     }
@@ -69,10 +70,19 @@ impl Client {
         model_provider: Option<String>,
         environment: Option<EnvironmentSelection>,
         service_name: Option<String>,
+        effort: Option<String>,
     ) -> Result<crate::ThreadActivation, Error> {
-        self.prewarm_with_options(model, model_provider, environment, service_name, None, None)
-            .await
+        self.prewarm_with_options(
+            model,
+            model_provider,
+            environment,
+            service_name,
+            /*permissions*/ None,
+            effort,
+        )
+        .await
     }
+
     pub async fn prewarm_with_options(
         &self,
         model: Option<String>,
@@ -110,11 +120,11 @@ impl Client {
             None => wire::ManagedEnvironment::default(),
         };
         let response = self
-            .raw_unary(
+            .mutation_response(
                 wire::PrewarmRequest {
                     permissions,
-                    config: effort.map(|v| wire::ThreadConfig {
-                        model_reasoning_effort: Some(v),
+                    config: effort.map(|model_reasoning_effort| wire::ThreadConfig {
+                        model_reasoning_effort: Some(model_reasoning_effort),
                     }),
                     model,
                     model_provider,
@@ -162,11 +172,6 @@ mod wire {
     use super::*;
 
     #[derive(Clone, Message)]
-    pub(super) struct ThreadConfig {
-        #[prost(string, optional, tag = "10")]
-        pub model_reasoning_effort: Option<String>,
-    }
-    #[derive(Clone, Message)]
     pub(super) struct PrewarmRequest {
         #[prost(message, optional, tag = "5")]
         pub config: Option<ThreadConfig>,
@@ -184,6 +189,11 @@ mod wire {
         pub plugins_mcp: Option<PluginsMcp>,
         #[prost(bool, optional, tag = "29")]
         pub deferred_environment: Option<bool>,
+    }
+    #[derive(Clone, Message)]
+    pub(super) struct ThreadConfig {
+        #[prost(string, optional, tag = "10")]
+        pub model_reasoning_effort: Option<String>,
     }
     #[derive(Clone, Message)]
     pub(super) struct PluginsMcp {
